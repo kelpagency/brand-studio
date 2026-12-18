@@ -48,6 +48,50 @@ function defaultNameFromEmail(email) {
     .slice(0, 90)
 }
 
+export const DEFAULT_ADMIN_DOMAINS = 'kelp.agency'
+
+export function parseAdminDomains(domainsEnv = DEFAULT_ADMIN_DOMAINS) {
+  const raw = domainsEnv === undefined || domainsEnv === null || String(domainsEnv).trim() === ''
+    ? DEFAULT_ADMIN_DOMAINS
+    : String(domainsEnv)
+  return raw
+    .split(',')
+    .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
+    .filter(Boolean)
+}
+
+export function isAdminDomainEmail(email, domainsEnv = DEFAULT_ADMIN_DOMAINS) {
+  const normalized = normalizeEmail(email)
+  if (!isValidEmail(normalized)) return false
+  const domain = normalized.split('@')[1]
+  return parseAdminDomains(domainsEnv).includes(domain)
+}
+
+export function ensureDomainAdmin(
+  state,
+  email,
+  domainsEnv = DEFAULT_ADMIN_DOMAINS,
+  makeId = () => crypto.randomUUID()
+) {
+  const normalized = normalizeEmail(email)
+  if (!isAdminDomainEmail(normalized, domainsEnv)) return false
+  const existing = state.people.find((p) => !p.project && normalizeEmail(p.email) === normalized)
+  if (!existing) {
+    state.people.push({
+      id: makeId(),
+      name: defaultNameFromEmail(normalized),
+      email: normalized,
+      role: 'Kelp',
+    })
+    return true
+  }
+  if (existing.role !== 'Kelp') {
+    existing.role = 'Kelp'
+    return true
+  }
+  return false
+}
+
 export function ensureAdmins(state, adminEnv, makeId = () => crypto.randomUUID()) {
   const admins = parseAdminEnv(adminEnv)
   let changed = false

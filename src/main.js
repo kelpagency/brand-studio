@@ -33,6 +33,7 @@ let pid = ''
 let i = -2
 let timer = null
 let lastInvite = null
+let mobileMenuOpen = false
 
 const me = () => s?.people?.find((x) => x.id === id)
 const project = () => s?.projects?.find((x) => x.id === pid)
@@ -79,6 +80,7 @@ const btn = (label, fn, c = '') =>
 function go(n, p = pid) {
   i = n
   pid = p
+  mobileMenuOpen = false
   if (s && pid) {
     const globalViewer = s.people.find((x) => !x.project && x.email === s.email)
     const projectViewer = s.people.find((x) => x.project === pid && x.email === s.email)
@@ -87,6 +89,22 @@ function go(n, p = pid) {
   lastInvite = null
   render()
   window.scrollTo(0, 0)
+}
+
+function toggleMobileMenu() {
+  mobileMenuOpen = !mobileMenuOpen
+  const shell = el('projectShell')
+  const toggleBtn = el('mobileMenuBtn')
+  if (shell) shell.classList.toggle('menuOpen', mobileMenuOpen)
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-expanded', String(mobileMenuOpen))
+    toggleBtn.querySelector('.menuLabel').textContent = mobileMenuOpen ? 'Close menu' : 'Menu'
+  }
+}
+
+function exportKelpPdf() {
+  go(12)
+  setTimeout(() => window.print(), 150)
 }
 
 async function refresh() {
@@ -640,7 +658,7 @@ function answer(n, v, approved = false, teamView = false) {
           : ''
       )
       .join('') +
-    (n === 8 && (i === 11 || approved)
+    (n === 8 && (i === 11 || i === 12 || approved)
       ? AXES.map(
           (x, j) =>
             `<div class="row">${x.split('|').map(term).join(`<b>${v[j + 1]}</b>`)}</div><div class="track"><div style="width:${v[j + 1]}%"></div></div>`
@@ -1350,6 +1368,128 @@ function visibilityEye(p, n, staff) {
   return '<svg role="img" aria-label="Your suggestion is visible before others respond" viewBox="0 0 24 24" width="17" height="17" style="flex:0 0 17px;margin-left:auto!important;color:#5547df" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><title>Your suggestion is visible before others respond.</title><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>'
 }
 
+function draftForStep(step, k = 'mine') {
+  try {
+    return JSON.parse(localStorage.getItem(['kbsDraft', id, pid, step, k].join(':')) || 'null')
+  } catch {
+    return null
+  }
+}
+
+function hasDraftContent(v) {
+  if (!Array.isArray(v)) return false
+  return v.some((val) => (typeof val === 'string' ? val.trim() : typeof val === 'number' ? val !== 50 : Boolean(val)))
+}
+
+function renderKelpRecommendations(p, team) {
+  const preparedDate = new Date().toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
+  const kelpMembers = team.filter((x) => x.role === 'Kelp')
+  let completedCount = 0
+  let draftCount = 0
+
+  const sections = PAGES.map((page, n) => {
+    const entries = p.entries?.[n] || {}
+    const contributors = kelpMembers
+      .filter((member) => entries[member.id])
+      .map((member) => ({ member, values: entries[member.id], isDraft: false }))
+
+    const localDraft = draftForStep(n, 'mine')
+    const currentUser = me()
+    if (
+      currentUser?.role === 'Kelp' &&
+      hasDraftContent(localDraft) &&
+      JSON.stringify(localDraft) !== JSON.stringify(entries[id] || null)
+    ) {
+      draftCount++
+      const existingIdx = contributors.findIndex((c) => c.member.id === id)
+      if (existingIdx >= 0) {
+        contributors[existingIdx] = { member: currentUser, values: localDraft, isDraft: true }
+      } else {
+        contributors.push({ member: currentUser, values: localDraft, isDraft: true })
+      }
+    }
+
+    const research = p.research?.[n]
+    const hasContent = contributors.length > 0
+    if (hasContent) completedCount++
+
+    const researchDate = research?.updatedAt
+      ? new Date(research.updatedAt).toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+        })
+      : ''
+
+    const researchHtml = research
+      ? `<div class="pdfResearch">
+          <small>Kelp research note${researchDate ? ` · ${esc(researchDate)}` : ''}</small>
+          ${research.note ? `<p style="white-space:pre-wrap;margin:6px 0 8px">${esc(research.note)}</p>` : ''}
+          ${
+            research.links?.length
+              ? `<div class="researchLinks">${research.links
+                  .map(
+                    (l) =>
+                      `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`
+                  )
+                  .join(' · ')}</div>`
+              : ''
+          }
+        </div>`
+      : ''
+
+    const bodyHtml = contributors.length
+      ? contributors
+          .map(
+            ({ member, values: vals, isDraft }) => `
+              <div class="pdfContrib" style="--ink:${color(member)}">
+                <div class="pdfContribHeader">
+                  ${identity(member, isDraft ? ' · Draft (not yet shared)' : '')}
+                  ${isDraft ? '<span class="badge warn">Draft · Not yet shared</span>' : '<span class="badge sent">Kelp recommendation</span>'}
+                </div>
+                <div class="pdfContribBody">${answer(n, vals, true, true)}</div>
+              </div>
+            `
+          )
+          .join('')
+      : '<div class="pdfIncomplete">Incomplete — no Kelp recommendation has been added for this exercise yet.</div>'
+
+    return `
+      <section class="pdfExercise">
+        <div class="row">
+          <h2>${n + 1} · ${page[0]}</h2>
+          ${
+            !hasContent
+              ? '<span class="badge warn">Incomplete</span>'
+              : contributors.some((c) => c.isDraft)
+                ? '<span class="badge warn">Includes draft</span>'
+                : ''
+          }
+        </div>
+        ${researchHtml}
+        ${bodyHtml}
+        <div class="noprint" style="margin-top:14px">${btn('Edit exercise →', `go(${n})`)}</div>
+      </section>
+    `
+  }).join('')
+
+  return (
+    `<article>
+      <small>Kelp recommendations · For discussion</small>
+      <h1>${esc(p.name)}</h1>
+      <p>Prepared ${esc(preparedDate)} · ${completedCount} of 11 exercises with Kelp recommendations${
+        draftCount ? ` · ${draftCount} unshared ${draftCount === 1 ? 'draft' : 'drafts'} included` : ''
+      }. For discussion only — not yet client-approved.</p>
+    </article>` +
+    `<nav class="noprint">${btn('Print / Save PDF', 'window.print()', 'primary')}${btn('Refresh', 'refresh()')}${btn('View approved toolkit →', 'go(11)')}</nav>` +
+    sections
+  )
+}
+
 function renderToolkit(p) {
   const approvedCount = approvals(p)
   return (
@@ -1359,7 +1499,7 @@ function renderToolkit(p) {
     PAGES.map((page, n) => {
       const fin = p.final?.[n]
       if (fin) {
-        return `<section><h2>${n + 1} · ${page[0]}</h2>${answer(n, fin.v, true)}<p class="muted">Approved by ${esc(who(fin.id).name)} · ${esc(fin.date.slice(0, 10))}</p><div class="noprint">${btn('View exercise', `go(${n})`)}</div></section>`
+        return `<section class="pdfExercise"><h2>${n + 1} · ${page[0]}</h2><div class="pdfContribBody">${answer(n, fin.v, true, true)}</div><p class="muted">Approved by ${esc(who(fin.id).name)} · ${esc(fin.date.slice(0, 10))}</p><div class="noprint">${btn('View exercise', `go(${n})`)}</div></section>`
       }
       return `<section class="noprint"><div class="row"><h2>${n + 1} · ${page[0]}</h2><span class="badge">In progress</span></div><p class="muted">Not yet approved by the Decision Maker.</p>${btn('Open exercise →', `go(${n})`)}</section>`
     }).join('')
@@ -1409,10 +1549,19 @@ function render() {
   const count = approvals(p)
   const team = s.people.filter((x) => !x.project || x.project === pid)
 
+  const openBookIcon =
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h6.5a3.5 3.5 0 0 1 3.5 3.5v12a2.5 2.5 0 0 0-2.5-2.5H2z"/><path d="M22 4.5h-6.5A3.5 3.5 0 0 0 12 8v12a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>'
+
+  const hamburgerIcon =
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
+
   root.innerHTML =
-    `<div class="row"><h2>${esc(p.name)}</h2><nav>${btn('Project team', 'go(-1)')}${staff ? btn('Identity checklist', 'go(-3)') : ''}${btn('View toolkit →', 'go(11)', 'primary')}</nav></div>` +
-    `<div class="layout"><div class="studioSide noprint"><aside><b>${count} / 11 approved</b><progress max="11" value="${count}"></progress>` +
-    btn('Introduction', 'go(-2)', i === -2 ? 'active' : '') +
+    `<div id="projectShell" class="projectShell${mobileMenuOpen ? ' menuOpen' : ''}">` +
+    `<div class="row projectHeader noprint"><h2>${esc(p.name)}</h2>` +
+    `<button id="mobileMenuBtn" type="button" class="mobileMenuBtn" aria-expanded="${mobileMenuOpen}" aria-controls="mobileNavDrawer" onclick="toggleMobileMenu()">${hamburgerIcon}<span class="menuLabel">${mobileMenuOpen ? 'Close menu' : 'Menu'}</span></button>` +
+    `<nav class="projectActions">${btn('Project team', 'go(-1)', i === -1 ? 'active' : '')}${staff ? btn('Identity checklist', 'go(-3)', i === -3 ? 'active' : '') : ''}${staff ? btn('Export Kelp recommendations PDF', 'exportKelpPdf()', i === 12 ? 'active' : '') : ''}${btn('View toolkit →', 'go(11)', 'primary')}</nav></div>` +
+    `<div class="layout"><div id="mobileNavDrawer" class="studioSide noprint"><aside><b>${count} / 11 approved</b><progress max="11" value="${count}"></progress>` +
+    btn(`${openBookIcon}<span>Introduction / How To</span>`, 'go(-2)', `introNav${i === -2 ? ' active' : ''}`) +
     PAGES.map(
       (x, n) =>
         (n === 0 ? '<small>01 / Strategy</small>' : n === 6 ? '<small>02 / Identity</small>' : '') +
@@ -1428,8 +1577,8 @@ function render() {
           i === n ? 'active' : ''
         )
     ).join('') +
-    '<small style="color:#08783d;font-weight:800;display:grid;gap:7px"><span><svg width="26" height="26" viewBox="0 0 28 28" style="vertical-align:middle;margin-right:4px;flex:none" role="img" aria-label="Submitted"><circle cx="14" cy="14" r="14" fill="#0b9c49"/><path d="M7 14l5 5 9-10" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></svg>Submitted</span><span style="color:#5547df"><svg width="26" height="26" viewBox="0 0 28 28" style="vertical-align:middle;margin-right:4px;flex:none" role="img" aria-label="Approved"><circle cx="14" cy="14" r="14" fill="#5547df"/><path d="M4.5 14l4.5 5 8-10 M12 16l3 3 8-10" fill="none" stroke="white" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round"/></svg>Approved</span></small>' +
-    `</aside>${roleCard(p, u, dm, staff)}</div><div id="work"></div></div>`
+    '<div class="navLegend"><span style="color:#08783d"><svg width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#0b9c49"/><path d="M7 14l5 5 9-10" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></svg>Submitted</span><span style="color:#5547df"><svg width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#5547df"/><path d="M4.5 14l4.5 5 8-10 M12 16l3 3 8-10" fill="none" stroke="white" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round"/></svg>Approved</span></div>' +
+    `</aside>${roleCard(p, u, dm, staff)}</div><div id="work"></div></div></div>`
 
   const w = el('work')
   if (i === -3 && staff) {
@@ -1452,6 +1601,10 @@ function render() {
   }
   if (i === 11) {
     w.innerHTML = renderToolkit(p)
+    return
+  }
+  if (i === 12 && staff) {
+    w.innerHTML = renderKelpRecommendations(p, team)
     return
   }
 
@@ -1538,6 +1691,8 @@ function render() {
 Object.assign(window, {
   el,
   go,
+  toggleMobileMenu,
+  exportKelpPdf,
   refresh,
   suggest,
   revealPersona,

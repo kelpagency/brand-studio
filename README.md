@@ -22,7 +22,8 @@ A Netlify-hosted web app for guiding clients through Luke Kenney’s 11 brand st
 | Variable | Required | Description |
 | --- | --- | --- |
 | `SESSION_SECRET` | Yes | Random secret (32+ chars) for signing session cookies (`openssl rand -hex 32`) |
-| `ADMIN_EMAILS` | Yes | Comma-separated Kelp admin emails, e.g. `Luke Kenney <luke@kelp.agency>, Stefen <stefen@kelp.agency>` |
+| `ADMIN_DOMAINS` | Optional (default `kelp.agency`) | Comma-separated domains where any email automatically receives Kelp admin access |
+| `ADMIN_EMAILS` | Optional | Comma-separated Kelp admin emails with optional display names, e.g. `Luke Kenney <luke@kelp.agency>` |
 | `RESEND_API_KEY` | Recommended | Resend API key for automatic magic-link emails |
 | `EMAIL_FROM` | When using Resend | Verified Resend sender, e.g. `Kelp's Brand Studio <studio@kelp.agency>` |
 | `APP_URL` | Optional | Custom domain URL if you want to override Netlify's `URL` (e.g. `https://studio.kelp.agency`) |

@@ -1,7 +1,13 @@
-import { findViewerRecord, isValidEmail, normalizeEmail } from '../../shared/domain.mjs'
+import {
+  ensureDomainAdmin,
+  findViewerRecord,
+  isAdminDomainEmail,
+  isValidEmail,
+  normalizeEmail,
+} from '../../shared/domain.mjs'
 import { createMagicLink, jsonResponse } from './_lib/auth.mjs'
 import { sendMagicLinkEmail } from './_lib/email.mjs'
-import { loadState } from './_lib/store.mjs'
+import { loadState, mutateState } from './_lib/store.mjs'
 
 export default async function handler(request) {
   if (request.method !== 'POST') {
@@ -20,7 +26,19 @@ export default async function handler(request) {
     return jsonResponse({ error: 'Enter a valid email address.' }, { status: 400 })
   }
 
-  const { state } = await loadState()
+  let { state } = await loadState()
+  if (isAdminDomainEmail(email, process.env.ADMIN_DOMAINS)) {
+    const existingGlobal = state.people.find(
+      (p) => !p.project && normalizeEmail(p.email) === email && p.role === 'Kelp'
+    )
+    if (!existingGlobal) {
+      const updated = await mutateState(async (draft) => {
+        ensureDomainAdmin(draft, email, process.env.ADMIN_DOMAINS)
+      })
+      state = updated.state
+    }
+  }
+
   const viewer = findViewerRecord(state, email)
 
   let devMagicUrl = null

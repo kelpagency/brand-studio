@@ -1,11 +1,17 @@
-import { findViewerRecord, visibleState } from '../../shared/domain.mjs'
+import {
+  ensureDomainAdmin,
+  findViewerRecord,
+  isAdminDomainEmail,
+  normalizeEmail,
+  visibleState,
+} from '../../shared/domain.mjs'
 import {
   buildSessionCookie,
   jsonResponse,
   signSession,
   verifyMagicToken,
 } from './_lib/auth.mjs'
-import { loadState } from './_lib/store.mjs'
+import { loadState, mutateState } from './_lib/store.mjs'
 
 export default async function handler(request) {
   if (request.method !== 'POST') {
@@ -31,7 +37,19 @@ export default async function handler(request) {
     )
   }
 
-  const { state } = await loadState()
+  let { state } = await loadState()
+  if (isAdminDomainEmail(payload.email, process.env.ADMIN_DOMAINS)) {
+    const existingGlobal = state.people.find(
+      (p) => !p.project && normalizeEmail(p.email) === normalizeEmail(payload.email) && p.role === 'Kelp'
+    )
+    if (!existingGlobal) {
+      const updated = await mutateState(async (draft) => {
+        ensureDomainAdmin(draft, payload.email, process.env.ADMIN_DOMAINS)
+      })
+      state = updated.state
+    }
+  }
+
   const viewer = findViewerRecord(state, payload.email, payload.projectId || null)
   if (!viewer) {
     return jsonResponse(
