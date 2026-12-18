@@ -1555,12 +1555,8 @@ function render() {
   const hamburgerIcon =
     '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
 
-  root.innerHTML =
-    `<div id="projectShell" class="projectShell${mobileMenuOpen ? ' menuOpen' : ''}">` +
-    `<div class="row projectHeader noprint"><h2>${esc(p.name)}</h2>` +
-    `<button id="mobileMenuBtn" type="button" class="mobileMenuBtn" aria-expanded="${mobileMenuOpen}" aria-controls="mobileNavDrawer" onclick="toggleMobileMenu()">${hamburgerIcon}<span class="menuLabel">${mobileMenuOpen ? 'Close menu' : 'Menu'}</span></button>` +
-    `<nav class="projectActions">${btn('Project team', 'go(-1)', i === -1 ? 'active' : '')}${staff ? btn('Identity checklist', 'go(-3)', i === -3 ? 'active' : '') : ''}${staff ? btn('Export Kelp recommendations PDF', 'exportKelpPdf()', i === 12 ? 'active' : '') : ''}${btn('View toolkit →', 'go(11)', 'primary')}</nav></div>` +
-    `<div class="layout"><div id="mobileNavDrawer" class="studioSide noprint"><aside><b>${count} / 11 approved</b><progress max="11" value="${count}"></progress>` +
+  const navStepsHtml =
+    `<b>${count} / 11 approved</b><progress max="11" value="${count}"></progress>` +
     btn(`${openBookIcon}<span>Introduction / How To</span>`, 'go(-2)', `introNav${i === -2 ? ' active' : ''}`) +
     PAGES.map(
       (x, n) =>
@@ -1577,8 +1573,22 @@ function render() {
           i === n ? 'active' : ''
         )
     ).join('') +
-    '<div class="navLegend"><span style="color:#08783d"><svg width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#0b9c49"/><path d="M7 14l5 5 9-10" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></svg>Submitted</span><span style="color:#5547df"><svg width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#5547df"/><path d="M4.5 14l4.5 5 8-10 M12 16l3 3 8-10" fill="none" stroke="white" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round"/></svg>Approved</span></div>' +
-    `</aside>${roleCard(p, u, dm, staff)}</div><div id="work"></div></div></div>`
+    '<div class="navLegend"><span style="color:#08783d"><svg width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#0b9c49"/><path d="M7 14l5 5 9-10" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></svg>Submitted</span><span style="color:#5547df"><svg width="16" height="16" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#5547df"/><path d="M4.5 14l4.5 5 8-10 M12 16l3 3 8-10" fill="none" stroke="white" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round"/></svg>Approved</span></div>'
+
+  const menuActionsHtml =
+    btn('Project team', 'go(-1)', i === -1 ? 'active' : '') +
+    (staff ? btn('Identity checklist', 'go(-3)', i === -3 ? 'active' : '') : '') +
+    (staff ? btn('Export Kelp recommendations PDF', 'exportKelpPdf()', i === 12 ? 'active' : '') : '')
+
+  root.innerHTML =
+    `<div id="projectShell" class="projectShell${mobileMenuOpen ? ' menuOpen' : ''}">` +
+    `<div class="row projectHeader noprint"><h2>${esc(p.name)}</h2>` +
+    `<nav class="projectActions">${menuActionsHtml}${btn('View toolkit →', 'go(11)', 'primary')}</nav></div>` +
+    `<div class="mobileStickyWrap noprint"><div class="mobileStickyBar">` +
+    `<button id="mobileMenuBtn" type="button" class="mobileMenuBtn" aria-expanded="${mobileMenuOpen}" aria-controls="mobileNavDrawer" onclick="toggleMobileMenu()">${hamburgerIcon}<span class="menuLabel">${mobileMenuOpen ? 'Close menu' : 'Menu'}</span></button>` +
+    `${btn('View toolkit →', 'go(11)', 'primary')}</div>` +
+    `<div id="mobileNavDrawer" class="mobileDrawer"><div class="mobileDrawerActions">${menuActionsHtml}</div>${navStepsHtml}</div></div>` +
+    `<div class="layout"><div class="studioSide noprint"><aside>${navStepsHtml}</aside>${roleCard(p, u, dm, staff)}</div><div id="work"></div></div></div>`
 
   const w = el('work')
   if (i === -3 && staff) {
